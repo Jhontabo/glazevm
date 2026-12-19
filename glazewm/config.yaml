@@ -181,9 +181,10 @@ binding_modes:
   # When enabled, the focused window can be resized via arrow keys or HJKL.
   - name: 'resize'
     keybindings:
-      - commands: ['resize --width +2%']
-        bindings: ['h', 'left']
+      # Same direction as Alt+Shift+H/L: H narrows, L widens.
       - commands: ['resize --width -2%']
+        bindings: ['h', 'left']
+      - commands: ['resize --width +2%']
         bindings: ['l', 'right']
       - commands: ['resize --height +2%']
         bindings: ['k', 'up']

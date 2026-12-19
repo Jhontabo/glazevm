@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Workspace bar for GlazeWM that shows an emoji for each app open in a workspace.",
   "tags": ["topbar", "glazewm"],
-  "repositoryUrl": "",
+  "repositoryUrl": "https://github.com/Jhontabo/glazevm",
   "widgets": [
     {
       "name": "workspace-icons",
