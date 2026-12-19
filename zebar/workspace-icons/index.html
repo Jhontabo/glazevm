@@ -39,8 +39,13 @@
       // Último estado de GlazeWM recibido.
       let latestGlazewm = null;
 
+      // Firma del último dibujo, para no reconstruir la barra si nada visible cambió.
+      let lastSignature = '';
+      // Evita dibujar varias veces en el mismo frame cuando llegan eventos seguidos.
+      let renderQueued = false;
+
       function emojiFor(processName) {
-        return APP_EMOJI[processName.toLowerCase()] ?? FALLBACK_EMOJI;
+        return APP_EMOJI[(processName ?? '').toLowerCase()] ?? FALLBACK_EMOJI;
       }
 
       // Todas las ventanas de un workspace, aunque estén dentro de contenedores.
@@ -49,19 +54,44 @@
         return (node.children ?? []).flatMap(windowsOf);
       }
 
+      // Procesos únicos de un workspace, en orden de aparición.
+      function processesOf(workspace) {
+        return [...new Set(windowsOf(workspace).map(w => w.processName ?? ''))];
+      }
+
       function render() {
+        renderQueued = false;
         if (!latestGlazewm) return;
         // Los 10 workspaces de la configuración, en cada barra. GlazeWM solo
         // devuelve los activos, así que los que no existen aún se dibujan vacíos.
         const active = new Map(
           latestGlazewm.allWorkspaces.map(ws => [ws.name, ws]),
         );
-        const workspaces = WORKSPACE_NAMES.map(
-          name => active.get(name) ?? { name, children: [], hasFocus: false, isDisplayed: false },
-        );
+        const workspaces = WORKSPACE_NAMES.map(name => {
+          const ws = active.get(name);
+          return {
+            name,
+            hasFocus: ws?.hasFocus ?? false,
+            isDisplayed: ws?.isDisplayed ?? false,
+            processes: ws ? processesOf(ws) : [],
+          };
+        });
+
+        // GlazeWM emite eventos muy seguido (por ejemplo, cada vez que cambia el
+        // título de una pestaña). Solo se redibuja si cambió algo que se ve.
+        const signature = JSON.stringify(workspaces);
+        if (signature === lastSignature) return;
+        lastSignature = signature;
+
         document.getElementById('workspaces').replaceChildren(
           ...workspaces.map(renderWorkspace),
         );
+      }
+
+      function scheduleRender() {
+        if (renderQueued) return;
+        renderQueued = true;
+        requestAnimationFrame(render);
       }
 
       function renderWorkspace(workspace) {
@@ -70,7 +100,7 @@
         if (workspace.hasFocus) button.classList.add('focused');
         if (workspace.isDisplayed) button.classList.add('displayed');
         button.addEventListener('click', () =>
-          latestGlazewm.runCommand(`focus --workspace ${workspace.name}`),
+          latestGlazewm?.runCommand(`focus --workspace ${workspace.name}`),
         );
 
         const number = document.createElement('span');
@@ -79,15 +109,11 @@
         button.append(number);
 
         // Una entrada por proceso, aunque haya varias ventanas del mismo.
-        const seen = new Set();
-        for (const window of windowsOf(workspace)) {
-          if (seen.has(window.processName)) continue;
-          seen.add(window.processName);
-
+        for (const processName of workspace.processes) {
           const app = document.createElement('span');
           app.className = 'app';
-          app.textContent = emojiFor(window.processName);
-          app.title = window.title;
+          app.textContent = emojiFor(processName);
+          app.title = processName;
           button.append(app);
         }
 
@@ -96,7 +122,7 @@
 
       providers.onOutput(() => {
         latestGlazewm = providers.outputMap.glazewm ?? null;
-        render();
+        scheduleRender();
       });
     </script>
   </body>
